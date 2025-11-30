@@ -1,0 +1,60 @@
+name: Build and Push Docker Container
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    env:
+      REPO_NAME_1: xml-into-pdf-repo
+      REPO_NAME_2: xml-into-s3-repo
+      REPO_NAME_3: backendapi-repo
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v2
+
+      - name: Configure AWS credentials
+        run: |
+          aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: Create ECR repository
+        run: aws ecr create-repository --repository-name ${{ env.REPO_NAME_1 }} --region eu-north-1
+
+      - name: Login to AWS ECR
+        id: ecr_login
+        run: aws ecr get-login-password --region eu-north-1 | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com
+
+      - name: Build Docker image
+        run: docker build -t ${{ env.REPO_NAME_1 }}:latest ./lambda_functions/xml-into-pdf
+
+      - name: Tag Docker image
+        run: docker tag ${{ env.REPO_NAME_1 }}:latest ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com/${{ env.REPO_NAME_1 }}:latest
+
+      - name: Push Docker image to ECR
+        run: docker push ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com/${{ env.REPO_NAME_1 }}:latest
+      
+      - name: Create ECR repository 2
+        run: aws ecr create-repository --repository-name ${{ env.REPO_NAME_2 }} --region eu-north-1
+
+      - name: Build Docker image 2
+        run: docker build -t ${{ env.REPO_NAME_2 }}:latest ./lambda_functions/xml-into-s3
+
+      - name: Tag Docker image 2
+        run: docker tag ${{ env.REPO_NAME_2 }}:latest ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com/${{ env.REPO_NAME_2 }}:latest
+
+      - name: Push Docker image to ECR 2
+        run: docker push ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com/${{ env.REPO_NAME_2 }}:latest
+
+      - name: Create ECR repository 3
+        run: aws ecr create-repository --repository-name ${{ env.REPO_NAME_3 }} --region eu-north-1
+
+      - name: Build Docker image 3
+        run: docker build -t ${{ env.REPO_NAME_3 }}:latest ./lambda_functions/backendapi
+
+      - name: Tag Docker image 3
+        run: docker tag ${{ env.REPO_NAME_3 }}:latest ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com/${{ env.REPO_NAME_3 }}:latest
+
+      - name: Push Docker image to ECR 3
+        run: docker push ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-north-1.amazonaws.com/${{ env.REPO_NAME_3 }}:latest
